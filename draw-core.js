@@ -620,10 +620,12 @@
         pfrThisHand: Boolean(p.pfrThisHand),
         rebuys: p.rebuys
       })),
-      history: s.history.map(h => Object.assign({}, h, {
-        discards: Array.isArray(h.discards) ? h.discards.slice() : undefined,
-        drawn: Array.isArray(h.drawn) ? h.drawn.slice() : undefined
-      })),
+      history: s.history.map(h => {
+        const item = Object.assign({}, h);
+        if (Array.isArray(h.discards)) item.discards = h.discards.slice();
+        if (Array.isArray(h.drawn)) item.drawn = h.drawn.slice();
+        return item;
+      }),
       pots: s.pots.map(pt => ({ name: pt.name, amount: pt.amount, eligible: pt.eligible.slice() })),
       winners: s.winners ? s.winners.map(w => Object.assign({}, w, {
         pots: Array.isArray(w.pots) ? w.pots.slice() : [],
@@ -634,8 +636,34 @@
       uncalledRefund: s.uncalledRefund ? Object.assign({}, s.uncalledRefund) : null,
       puzzleId: s.puzzleId || null,
       cryptoProofOk: s.cryptoProofOk == null ? null : Boolean(s.cryptoProofOk),
-      rngSeed: s.rngSeed || 1
+      rngSeed: s.rngSeed || 1,
+      seq: Number.isInteger(s.seq) ? s.seq : 0,
+      controllerEpoch: Number.isInteger(s.controllerEpoch) ? s.controllerEpoch : 0,
+      processedReqIds: Array.isArray(s.processedReqIds) ? s.processedReqIds.slice(-200) : []
     };
+  }
+
+  function shouldIgnoreMeta(state, meta) {
+    if (!meta || typeof meta !== 'object') return false;
+    if (meta.reqId != null && meta.reqId !== '' && Array.isArray(state.processedReqIds) && state.processedReqIds.includes(String(meta.reqId))) {
+      return true;
+    }
+    if (Number.isInteger(meta.seq) && Number.isInteger(state.seq) && meta.seq < state.seq) {
+      return true;
+    }
+    if (Number.isInteger(meta.controllerEpoch) && Number.isInteger(state.controllerEpoch) && meta.controllerEpoch < state.controllerEpoch) {
+      return true;
+    }
+    return false;
+  }
+
+  function stampMeta(next, meta) {
+    next.seq = (Number.isInteger(next.seq) ? next.seq : 0) + 1;
+    if (!Array.isArray(next.processedReqIds)) next.processedReqIds = [];
+    if (meta && meta.reqId != null && meta.reqId !== '') {
+      next.processedReqIds.push(String(meta.reqId));
+      if (next.processedReqIds.length > 200) next.processedReqIds = next.processedReqIds.slice(-200);
+    }
   }
 
   function nextSeatWhere(players, fromSeat, pred) {
@@ -966,7 +994,10 @@
       uncalledRefund: null,
       puzzleId: o.puzzleId || null,
       cryptoProofOk: o.cryptoProofOk == null ? null : Boolean(o.cryptoProofOk),
-      rngSeed
+      rngSeed,
+      seq: 0,
+      controllerEpoch: 0,
+      processedReqIds: []
     };
 
     const canAct = players.filter(p => !p.folded && !p.allIn && p.stack > 0);
@@ -1084,10 +1115,12 @@
 
   // Draw cards replacement with strict rule: if deck runs short, reshuffle earlier players' discards
   // EXCLUDING the current player's just-discarded cards!
-  function applyDraw(state, seat, discardIndices) {
-    if (!state || state.ended) throw new Error('Hand already ended');
+  function applyDraw(state, seat, discardIndices, meta) {
+    if (!state) throw new Error('Invalid state');
+    if (shouldIgnoreMeta(state, meta)) return state;
+    if (state.ended) throw new Error('Hand already ended');
     if (state.phase !== 'draw') throw new Error('Not in draw phase');
-    if (state.turn !== seat) throw new Error('Not seat ' + seat + ' turn');
+    if (!Number.isInteger(seat) || state.turn !== seat) throw new Error('Not seat ' + seat + ' turn');
 
     const next = cloneState(state);
     const p = next.players[seat];
@@ -1130,6 +1163,7 @@
     p.lastAction = need === 0 ? 'pat' : 'draw';
     p.lastActionAmt = need;
     next.history.push({ phase: 'draw', seat, action: need === 0 ? 'pat' : 'draw', amount: need, discards: discarded.slice(), drawn: drawn.slice() });
+    stampMeta(next, meta);
 
     const nextSeat = nextSeatWhere(next.players, seat, pl => !pl.folded && !pl.hasDrawn);
     if (nextSeat === -1) return enterPostDrawPhase(next);
@@ -1137,14 +1171,16 @@
     return next;
   }
 
-  function applyAction(state, seat, action, rawAmount) {
-    if (!state || state.ended) throw new Error('Hand already ended');
-    if (state.turn !== seat) throw new Error('Not seat ' + seat + ' turn');
+  function applyAction(state, seat, action, rawAmount, meta) {
+    if (!state) throw new Error('Invalid state');
+    if (shouldIgnoreMeta(state, meta)) return state;
+    if (state.ended) throw new Error('Hand already ended');
+    if (!Number.isInteger(seat) || state.turn !== seat) throw new Error('Not seat ' + seat + ' turn');
     const act = String(action || '').toLowerCase();
     if (state.phase === 'draw') {
       if (act === 'draw' || act === 'pat' || act === 'stand_pat') {
         const list = act === 'draw' ? (Array.isArray(rawAmount) ? rawAmount : []) : [];
-        return applyDraw(state, seat, list);
+        return applyDraw(state, seat, list, meta);
       }
       throw new Error('Only draw/pat allowed during draw phase');
     }
@@ -1190,7 +1226,8 @@
         if (!leg.canBet && !leg.canRaise) {
           throw new Error(leg.mustHaveJacksToOpen && !leg.canOpen ? 'Need Jacks or better to open' : 'Raising is closed or capped');
         }
-        let targetTo = act === 'allin' ? Math.min(leg.allInTo, leg.maxTo) : Math.round(Number(rawAmount));
+        const isBadNum = rawAmount === null || rawAmount === '' || typeof rawAmount === 'boolean';
+        let targetTo = act === 'allin' ? Math.min(leg.allInTo, leg.maxTo) : (isBadNum ? NaN : Math.round(Number(rawAmount)));
         if (!Number.isFinite(targetTo) || targetTo < leg.minTo || targetTo > leg.maxTo) {
           if (act === 'bet' || act === 'raise') throw new Error('Invalid bet/raise amount: ' + targetTo + ' (range ' + leg.minTo + '..' + leg.maxTo + ')');
           targetTo = leg.maxTo;
@@ -1231,6 +1268,7 @@
       throw new Error('Unknown action: ' + action);
     }
 
+    stampMeta(next, meta);
     next.pots = buildPots(next.players, next.carriedPot);
     const alive = next.players.filter(pl => !pl.folded);
     if (alive.length <= 1) return settleShowdown(next);
@@ -1344,7 +1382,9 @@
       uncalledRefund: state.uncalledRefund ? Object.assign({}, state.uncalledRefund) : null,
       puzzleId: state.puzzleId || null,
       legal: viewerSeat === state.turn && !state.ended ? legalActions(state, viewerSeat) : null,
-      cryptoProofOk: state.cryptoProofOk
+      cryptoProofOk: state.cryptoProofOk,
+      seq: Number.isInteger(state.seq) ? state.seq : 0,
+      controllerEpoch: Number.isInteger(state.controllerEpoch) ? state.controllerEpoch : 0
     };
   }
 
@@ -1672,7 +1712,10 @@
       uncalledRefund: null,
       puzzleId: pz.id,
       cryptoProofOk: null,
-      rngSeed: 20261225
+      rngSeed: 20261225,
+      seq: 0,
+      controllerEpoch: 0,
+      processedReqIds: []
     };
     if (pz.currentBet > 0) {
       const agg = players.find(pl => pl.streetBet === pz.currentBet);

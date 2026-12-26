@@ -97,11 +97,16 @@
     roomCode: '',
     transport: null,
     isHost: false,
-    p2pSeats: {},
+    p2pSeats: new Map(),
     p2pRoleSeat: 0,
     p2pCryptoOk: null,
     p2pWaitingLobby: false,
     p2pCanUndo: false,
+    p2pSyncedSeq: -1,
+    p2pSyncedHand: 0,
+    p2pActionSeq: 0,
+    pendingActionReq: null,
+    pendingActionTimer: null,
     pendingUndoPeer: null,
     mpSession: null,
     carriedPot: 0,
@@ -259,6 +264,43 @@
 
   function clearAiTimer() {
     if (ui.aiTimer) { clearTimeout(ui.aiTimer); ui.aiTimer = null; }
+  }
+
+  function clearPendingAction() {
+    if (ui.pendingActionTimer) { clearTimeout(ui.pendingActionTimer); ui.pendingActionTimer = null; }
+    ui.pendingActionReq = null;
+  }
+
+  function cleanup(opts) {
+    const o = opts || {};
+    clearAiTimer();
+    clearPendingAction();
+    if (o.resetConfirm && ui.resetConfirmTimer) {
+      clearTimeout(ui.resetConfirmTimer);
+      ui.resetConfirmTimer = null;
+    }
+    if (o.p2p) {
+      if (ui.transport) {
+        if (o.handoverToAi && typeof ui.transport.leaveVoluntarily === 'function') ui.transport.leaveVoluntarily();
+        else ui.transport.close();
+        ui.transport = null;
+      }
+      ui.p2pSeats.clear();
+      ui.mpSession = null;
+      ui.p2pCryptoOk = null;
+      ui.p2pWaitingLobby = false;
+      ui.p2pCanUndo = false;
+      ui.p2pSyncedSeq = -1;
+      ui.p2pSyncedHand = 0;
+      ui.pendingUndoPeer = null;
+      ui.isHost = false;
+      ui.isSpectator = false;
+      ui.roomCode = '';
+      if ($('p2pLeaveRow')) $('p2pLeaveRow').hidden = true;
+      if ($('p2pRoomInfo')) $('p2pRoomInfo').hidden = true;
+      if ($('p2pStartDealBtn')) $('p2pStartDealBtn').hidden = true;
+      if (o.resetSeatsToAi) seatTemplates.forEach((s, i) => { if (i > 0) s.isAI = true; });
+    }
   }
 
   function currentViewerSeat() {
@@ -811,7 +853,7 @@
     if (!body || !pill) return;
 
     const allowed = canUseEval(viewerSeat);
-    if (!ui.evalOn || !allowed || ui.curtainSeat >= 0 || state.ended || viewerSeat < 0) {
+    if (!ui.evalOn || !allowed || ui.curtainSeat >= 0 || ui.p2pWaitingLobby || state.ended || viewerSeat < 0) {
       pill.textContent = t('evalOff');
       pill.classList.remove('on');
       if (mobBar) mobBar.hidden = true;
@@ -1111,22 +1153,29 @@
     if (ui.mode === 'p2p' && ui.isHost && ui.transport) broadcastP2PState();
 
     if (p.isAI && (ui.mode !== 'p2p' || ui.isHost)) {
+      const expectedHand = state.handNumber;
+      const expectedEpoch = state.controllerEpoch || 0;
+      const expectedSeq = state.seq || 0;
       renderAll();
       ui.aiTimer = setTimeout(() => {
-        if (!state || state.ended || state.turn !== activeSeat) return;
+        if (!state || state.ended || state.turn !== activeSeat ||
+            state.handNumber !== expectedHand ||
+            (state.controllerEpoch || 0) !== expectedEpoch ||
+            (state.seq || 0) !== expectedSeq) return;
         const vs = Core.visibleState(state, activeSeat);
         const move = AI.chooseAction(vs, activeSeat, p.aiLevel || ui.aiLevel);
+        const meta = { controllerEpoch: expectedEpoch, seq: expectedSeq };
         try {
           if (state.phase === 'draw') {
-            state = Core.applyDraw(state, activeSeat, move.discardIndices || []);
+            state = Core.applyDraw(state, activeSeat, move.discardIndices || [], meta);
           } else {
-            state = Core.applyAction(state, activeSeat, move.action, move.amount);
+            state = Core.applyAction(state, activeSeat, move.action, move.amount, meta);
           }
         } catch {
-          if (state.phase === 'draw') state = Core.applyDraw(state, activeSeat, []);
+          if (state.phase === 'draw') state = Core.applyDraw(state, activeSeat, [], meta);
           else {
             const leg = Core.legalActions(state, activeSeat);
-            state = Core.applyAction(state, activeSeat, leg.canCheck ? 'check' : 'fold');
+            state = Core.applyAction(state, activeSeat, leg.canCheck ? 'check' : 'fold', undefined, meta);
           }
         }
         handleTurnTransitions();
@@ -1157,16 +1206,30 @@
     if (viewerSeat !== state.turn) return;
 
     if (ui.mode === 'p2p' && !ui.isHost && ui.transport) {
-      ui.transport.sendTo(ui.transport.hostPeerId, { type: 'fcd_action', seat: viewerSeat, action, amount });
+      if (ui.pendingActionReq) return;
+      const reqId = ui.transport.peerId + ':' + (++ui.p2pActionSeq) + ':' + Date.now().toString(36);
+      ui.pendingActionReq = reqId;
+      ui.pendingActionTimer = setTimeout(() => clearPendingAction(), 3000);
+      ui.transport.sendTo(ui.transport.hostPeerId, {
+        type: 'fcd_action',
+        seat: viewerSeat,
+        action,
+        amount,
+        reqId,
+        handNumber: state.handNumber,
+        seq: state.seq,
+        controllerEpoch: state.controllerEpoch
+      });
       return;
     }
 
     pushUndoSnapshot();
+    const meta = { controllerEpoch: state.controllerEpoch || 0 };
     try {
       if (state.phase === 'draw') {
-        state = Core.applyDraw(state, viewerSeat, Array.isArray(amount) ? amount : []);
+        state = Core.applyDraw(state, viewerSeat, Array.isArray(amount) ? amount : [], meta);
       } else {
-        state = Core.applyAction(state, viewerSeat, action, amount);
+        state = Core.applyAction(state, viewerSeat, action, amount, meta);
       }
       ui.resultDismissed = false;
       handleTurnTransitions();
@@ -1179,8 +1242,12 @@
   function executeUndo() {
     clearAiTimer();
     if (!ui.undoStack.length) return;
+    const nextSeq = (state && Number.isInteger(state.seq) ? state.seq : 0) + 1;
+    const nextEpoch = (state && Number.isInteger(state.controllerEpoch) ? state.controllerEpoch : 0) + 1;
     ui.redoStack.push(Core.cloneState(state));
     state = ui.undoStack.pop();
+    state.seq = nextSeq;
+    state.controllerEpoch = nextEpoch;
     ui.selectedDiscards.clear();
     ui.resultDismissed = false;
     ui.curtainSeat = -1;
@@ -1193,7 +1260,7 @@
     if (ui.mode === 'p2p') {
       const canP2P = ui.isHost ? ui.undoStack.length > 0 : ui.p2pCanUndo;
       if (!canP2P || !ui.transport) return;
-      if (ui.isHost && Object.keys(ui.p2pSeats).length === 0) {
+      if (ui.isHost && ui.p2pSeats.size === 0) {
         executeUndo();
         broadcastP2PState();
         return;
@@ -1216,8 +1283,12 @@
   function executeForward() {
     clearAiTimer();
     if (!ui.redoStack.length || ui.isSpectator) return;
+    const nextSeq = (state && Number.isInteger(state.seq) ? state.seq : 0) + 1;
+    const nextEpoch = (state && Number.isInteger(state.controllerEpoch) ? state.controllerEpoch : 0) + 1;
     ui.undoStack.push(Core.cloneState(state));
     state = ui.redoStack.pop();
+    state.seq = nextSeq;
+    state.controllerEpoch = nextEpoch;
     ui.selectedDiscards.clear();
     ui.resultDismissed = false;
     if (ui.mode === 'local') ui.activeViewerSeat = state.turn;
@@ -1225,7 +1296,7 @@
   }
 
   function startNewHand(opts) {
-    clearAiTimer();
+    cleanup();
     const o = opts || {};
     ui.undoStack = [];
     ui.redoStack = [];
@@ -1269,7 +1340,7 @@
   }
 
   function loadPuzzle(puzzleId) {
-    clearAiTimer();
+    cleanup();
     try {
       state = Core.loadPuzzleState(puzzleId);
       rules = Core.normalizeRules(state.rules);
@@ -1290,7 +1361,7 @@
   // ---- Mental Poker SRA 52/53 P2P Protocol (Host-coordinated deal + post-hand proof verification) ----
   function updateP2PLobbyInfo(statusText) {
     const info = $('p2pRoomInfo'), leaveRow = $('p2pLeaveRow'), startBtn = $('p2pStartDealBtn');
-    const humanCount = 1 + Object.keys(ui.p2pSeats).length;
+    const humanCount = 1 + ui.p2pSeats.size;
     if (info) {
       info.hidden = false;
       info.textContent = ui.roomCode + ' · ' + (statusText || (ui.p2pWaitingLobby ? t('p2pWaitingLobby') : 'live')) +
@@ -1302,7 +1373,7 @@
 
   function startP2PRound() {
     if (!ui.isHost || !ui.transport) return;
-    clearAiTimer();
+    cleanup();
     ui.p2pWaitingLobby = false;
     const deckSize = Core.deckSizeOf(rules);
     const playerIds = seatTemplates.map((s, i) => 'seat' + i);
@@ -1324,6 +1395,7 @@
     state = Core.startHand({
       rules,
       handNumber: handCounter++,
+      carriedPot: rules.gameMode === 'jacks_or_better' ? ui.carriedPot : 0,
       seats: seatTemplates,
       presetHands,
       deck: stockDeck,
@@ -1346,10 +1418,10 @@
     const waitingLobby = Boolean(ui.p2pWaitingLobby);
     for (const [peerId, entry] of ui.transport.conns) {
       if (!entry.open) continue;
-      if (entry.role === 'spectator') {
+      if (entry.role === 'spectator' || !ui.p2pSeats.has(peerId)) {
         ui.transport.sendTo(peerId, { type: 'fcd_state', state: Core.visibleState(state, -1), cryptoOk: ui.p2pCryptoOk, canUndo: false, waitingLobby });
       } else {
-        const seat = ui.p2pSeats[peerId] != null ? ui.p2pSeats[peerId] : 1;
+        const seat = ui.p2pSeats.get(peerId);
         ui.transport.sendTo(peerId, { type: 'fcd_state', state: Core.visibleState(state, seat), assignedSeat: seat, cryptoOk: ui.p2pCryptoOk, canUndo, waitingLobby });
       }
     }
@@ -1357,18 +1429,15 @@
 
   function connectP2P(opts) {
     if (!P2P) { showToast('Offline copy — Online P2P unavailable'); return; }
-    clearAiTimer();
-    if (ui.transport) { ui.transport.close(); ui.transport = null; }
+    cleanup({ p2p: true });
     const room = P2P.normalizeRoomCode(opts.roomCode) || P2P.genRoomCode();
     const mode = opts.transportMode || $('p2pTransportSelect')?.value || 'webrtc';
     ui.mode = 'p2p';
     ui.roomCode = room;
     ui.isHost = Boolean(opts.isHost);
     ui.isSpectator = opts.role === 'spectator';
-    ui.p2pSeats = {};
     ui.p2pRoleSeat = ui.isHost ? 0 : (ui.isSpectator ? -1 : 1);
     ui.p2pWaitingLobby = true;
-    ui.p2pCanUndo = false;
     ui.undoStack = [];
     ui.redoStack = [];
 
@@ -1385,11 +1454,16 @@
       onPeerJoin: (peerId, role) => {
         if (!ui.isHost) return;
         if (role !== 'spectator') {
-          const openSeat = seatTemplates.findIndex((s, i) => i > 0 && !Object.values(ui.p2pSeats).includes(i));
+          const taken = new Set(ui.p2pSeats.values());
+          const openSeat = seatTemplates.findIndex((s, i) => i > 0 && !taken.has(i));
           if (openSeat >= 0) {
-            ui.p2pSeats[peerId] = openSeat;
+            ui.p2pSeats.set(peerId, openSeat);
             seatTemplates[openSeat].isAI = false;
-            if (state && state.players[openSeat]) state.players[openSeat].isAI = false;
+            if (state && state.players[openSeat]) {
+              state.players[openSeat].isAI = false;
+              state.controllerEpoch = (state.controllerEpoch || 0) + 1;
+              clearAiTimer();
+            }
           }
         }
         updateP2PLobbyInfo();
@@ -1397,34 +1471,48 @@
         renderAll();
       },
       onPeerLeave: (peerId, reason) => {
-        const seat = ui.p2pSeats[peerId];
-        if (seat != null && state && state.players[seat]) {
-          state.players[seat].isAI = true;
-          seatTemplates[seat].isAI = true;
-          delete ui.p2pSeats[peerId];
+        const seat = ui.p2pSeats.get(peerId);
+        if (seat !== undefined) {
+          ui.p2pSeats.delete(peerId);
+          if (seatTemplates[seat]) seatTemplates[seat].isAI = true;
+          if (state && state.players[seat]) {
+            state.players[seat].isAI = true;
+            state.controllerEpoch = (state.controllerEpoch || 0) + 1;
+            clearAiTimer();
+          }
           showToast('Seat ' + (seat + 1) + ' (' + reason + ') → AI');
           updateP2PLobbyInfo();
-          if (!ui.p2pWaitingLobby) handleTurnTransitions();
+          if (!ui.p2pWaitingLobby && state) handleTurnTransitions();
           else { broadcastP2PState(); renderAll(); }
         }
       },
       onMessage: (msg, fromPeer) => {
         if (ui.isHost) {
           if (msg.type === 'fcd_action' && !ui.p2pWaitingLobby) {
-            const seat = ui.p2pSeats[fromPeer];
-            if (seat === state.turn) {
+            const seat = ui.p2pSeats.get(fromPeer);
+            if (state && !state.ended && Number.isInteger(seat) && seat === state.turn &&
+                (msg.handNumber == null || msg.handNumber === state.handNumber)) {
+              const prev = state;
               pushUndoSnapshot();
+              const meta = { reqId: msg.reqId, seq: msg.seq, controllerEpoch: msg.controllerEpoch };
               try {
-                if (state.phase === 'draw') state = Core.applyDraw(state, seat, Array.isArray(msg.amount) ? msg.amount : []);
-                else state = Core.applyAction(state, seat, msg.action, msg.amount);
-                handleTurnTransitions();
+                const next = state.phase === 'draw'
+                  ? Core.applyDraw(state, seat, Array.isArray(msg.amount) ? msg.amount : [], meta)
+                  : Core.applyAction(state, seat, msg.action, msg.amount, meta);
+                if (next === prev) {
+                  ui.undoStack.pop();
+                } else {
+                  state = next;
+                  handleTurnTransitions();
+                }
               } catch {
                 ui.undoStack.pop();
               }
             }
           } else if (msg.type === 'fcd_undo_req') {
-            if (!ui.undoStack.length) return;
-            ui.pendingUndoFromSeat = ui.p2pSeats[fromPeer] ?? 1;
+            const reqSeat = ui.p2pSeats.get(fromPeer);
+            if (!ui.undoStack.length || !Number.isInteger(reqSeat)) return;
+            ui.pendingUndoFromSeat = reqSeat;
             ui.pendingUndoPeer = fromPeer;
             $('undoReqDesc').textContent = state.players[ui.pendingUndoFromSeat]?.name || '';
             $('undoReqDialog').showModal();
@@ -1439,7 +1527,13 @@
           }
         } else {
           if (msg.type === 'fcd_state' && msg.state) {
-            if (msg.assignedSeat != null && !ui.isSpectator) ui.p2pRoleSeat = msg.assignedSeat;
+            const msgHand = Number.isInteger(msg.state.handNumber) ? msg.state.handNumber : 0;
+            const msgSeq = Number.isInteger(msg.state.seq) ? msg.state.seq : 0;
+            if (msgHand < ui.p2pSyncedHand || (msgHand === ui.p2pSyncedHand && msgSeq < ui.p2pSyncedSeq)) return;
+            ui.p2pSyncedHand = msgHand;
+            ui.p2pSyncedSeq = msgSeq;
+            clearPendingAction();
+            if (Number.isInteger(msg.assignedSeat) && !ui.isSpectator) ui.p2pRoleSeat = msg.assignedSeat;
             if (msg.cryptoOk != null) ui.p2pCryptoOk = msg.cryptoOk;
             ui.p2pCanUndo = Boolean(msg.canUndo);
             ui.p2pWaitingLobby = Boolean(msg.waitingLobby);
@@ -1462,16 +1556,8 @@
   }
 
   function disconnectP2P(handoverToAi) {
-    if (ui.transport) {
-      if (handoverToAi) ui.transport.leaveVoluntarily();
-      else ui.transport.close();
-      ui.transport = null;
-    }
-    ui.mode = 'solo'; ui.isHost = false; ui.isSpectator = false; ui.roomCode = '';
-    ui.p2pWaitingLobby = false; ui.p2pCanUndo = false; ui.pendingUndoPeer = null;
-    if ($('p2pLeaveRow')) $('p2pLeaveRow').hidden = true;
-    if ($('p2pRoomInfo')) $('p2pRoomInfo').hidden = true;
-    if ($('p2pStartDealBtn')) $('p2pStartDealBtn').hidden = true;
+    cleanup({ p2p: true, handoverToAi, resetSeatsToAi: true });
+    ui.mode = 'solo';
     startNewHand({ freshSeats: true });
   }
 
@@ -1707,16 +1793,7 @@
         return;
       }
       if (ui.modalModeDraft !== 'p2p' && ui.transport) {
-        ui.transport.close();
-        ui.transport = null;
-        ui.isHost = false;
-        ui.isSpectator = false;
-        ui.roomCode = '';
-        ui.p2pWaitingLobby = false;
-        ui.p2pCanUndo = false;
-        if ($('p2pLeaveRow')) $('p2pLeaveRow').hidden = true;
-        if ($('p2pRoomInfo')) $('p2pRoomInfo').hidden = true;
-        if ($('p2pStartDealBtn')) $('p2pStartDealBtn').hidden = true;
+        cleanup({ p2p: true, resetSeatsToAi: ui.modalModeDraft === 'solo' });
       }
       ui.mode = ui.modalModeDraft;
       ui.assistPolicy = $('assistPolicySelect').value;
@@ -1866,8 +1943,9 @@
     document.addEventListener('keydown', ev => {
       if (ev.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (document.querySelector('dialog[open]')) return;
       if (ev.key === '?') { const hd = $('helpDialog'); if (hd && !hd.open) hd.showModal(); return; }
-      if (document.querySelector('dialog[open]') || ui.curtainSeat >= 0 || !state || state.ended || ui.p2pWaitingLobby) return;
+      if (ui.curtainSeat >= 0 || !state || state.ended || ui.p2pWaitingLobby) return;
       const viewerSeat = currentViewerSeat();
       if (viewerSeat !== state.turn) return;
       if (state.phase === 'draw') {
@@ -1888,6 +1966,7 @@
 
     window.addEventListener('error', ev => { if (ev && ev.message) showFatal(ev.message); });
     window.addEventListener('unhandledrejection', ev => { showFatal(ev && ev.reason ? String(ev.reason.message || ev.reason) : 'Unhandled error'); });
+    window.addEventListener('beforeunload', () => cleanup({ p2p: true, resetConfirm: true }));
     $('fatalResetBtn').onclick = () => { clearStore(); location.replace(location.href); };
     $('fatalReloadBtn').onclick = () => location.replace(location.href);
   }

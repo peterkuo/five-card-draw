@@ -82,3 +82,22 @@ node tools/catalog.mjs --refresh
   - `node tools/test-e2e-edge.mjs`：PASS（桌機 `1280×800` / 手機 `390×844` / `de` / `ar` 全 0px 溢位、雙分頁 P2P、離線單檔皆通過，0 errors）
   - `stability-lint five-card-draw`：0 error / 0 warn
   - `stability-smoke five-card-draw`：5/5 gates PASS
+
+## 七點式靜態邏輯審查與 1,000 局本機壓測紀錄（2026-12-26）
+- **新增工具**：`tools/state-test.mjs`（介接 `webapp-kit/tools/shared-invariants.mjs`，涵蓋 2–6 人、`classic`/`jacks_or_better`/`deuce_to_seven`、`pot`/`no`/`fixed`、52/53 張 Bug、`3ace`、10% 重複 `reqId` 冪等、10% 舊 `seq` 亂序丟棄、5% 斷線重連 `controllerEpoch` 切換、每 5 步純 JSON 往返與資訊隔離、牌張／籌碼整數守恆與每 100 局記憶體檢查，以及終局 `reqId` 冪等、非法金額與 10 題牌譜往返斷言）。
+- **最小局部 Diff 修復（8 項，對應 `KNOWN_BUGS.md` #1–#3, #6, #8–#11, #13, #15–#17, #20, #23, #26, #30–#31）**：
+  1. `draw-core.js`：新增 `seq`、`controllerEpoch`、`processedReqIds`（上限 200），於 `applyDraw`/`applyAction` 終局判斷**之前**檢查 `reqId` 冪等與舊 `seq`/`controllerEpoch` 丟棄，並同步納入 `cloneState`/`visibleState`。
+  2. `draw-core.js`：`cloneState` 移除顯式 `undefined` 歷史欄位；`applyDraw`/`applyAction` 改以 `Number.isInteger(seat)` 驗證座位並排除 `null`/`''`/`boolean` 下注金額。
+  3. `p2p-net.js`：`filterSpectatorMessage` 補清 `initialHand`、`history[].discards`/`drawn`、`rngSeed`、`seed`、`processedReqIds`。
+  4. `app.js`：`ui.p2pSeats` 改為 `Map<peerId, seat>`；`broadcastP2PState()` 對未入座客端改送脫敏視角（移除回退 `seat = 1` 外洩）；`fcd_undo_req` 改驗 `Number.isInteger(reqSeat)`（移除 `?? 1`）。
+  5. `app.js`：`onPeerLeave()` 於大廳 `state === null` 時亦確實釋放座位並還原 `seatTemplates[seat].isAI = true`；join/leave 同步遞增 `controllerEpoch` 並清除舊 AI 計時器。
+  6. `app.js`：`handleTurnTransitions()` AI `setTimeout` 補驗 `(handNumber, controllerEpoch, seq)`；`executeUndo()`/`executeForward()` 還原後覆寫遞增 `seq`/`controllerEpoch`。
+  7. `app.js`：P2P 客端 `fcd_action` 補 `reqId` 與 pending 防連點鎖（3 秒逾時保險）；`fcd_state` 補 `(handNumber, seq)` 亂序丟棄；新增集中式 `cleanup()`（含 `beforeunload`）供 `startNewHand`/`loadPuzzle`/`startP2PRound`/`connectP2P`/`disconnectP2P`/`applyModeBtn` 共用。
+  8. `app.js`：`renderEval()` 補 `ui.p2pWaitingLobby` 遮罩；`startP2PRound()` 補傳 `carriedPot`；`keydown` 將 `dialog[open]` 移至 `?` 之前防穿透。
+- **驗證結果**：
+  - `node tools/state-test.mjs`：`PASS: [five-card-draw] 1000 games, 0 errors`
+  - `node tools/offline.mjs`：已重建 `offline.html`
+  - `node --test tools/verify.mjs`：16/16 PASS
+  - `stability-lint C:\projects\webApp\five-card-draw`：0 error(s), 0 warn(s)
+  - 回歸與 E2E：`test-differential` PASS、`test-properties` PASS、`test-crypto-p2p` PASS、`test-mutation` 12/12 KILLED、`test-e2e-edge` PASS（0 errors）
+- **新增 KNOWN_BUGS 候選**：無（本次修復皆對應既有條目 #1–#31）。

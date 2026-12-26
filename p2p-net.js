@@ -56,14 +56,26 @@
           clone.hand = handArr.slice();
           clone.handCount = handArr.length;
         }
+        clone.initialHand = [];
         clone.discards = [];
         clone.drawn = [];
         clone.drawCount = p.drawCount == null ? null : Number(p.drawCount);
         return clone;
       });
+      if (Array.isArray(cleanState.history)) {
+        cleanState.history = cleanState.history.map(h => {
+          const item = Object.assign({}, h);
+          delete item.discards;
+          delete item.drawn;
+          return item;
+        });
+      }
       if (cleanState.deck) delete cleanState.deck;
       if (cleanState.discardPile) delete cleanState.discardPile;
       if (cleanState.undealt) delete cleanState.undealt;
+      delete cleanState.rngSeed;
+      delete cleanState.seed;
+      delete cleanState.processedReqIds;
       return Object.assign({}, msg, { state: cleanState });
     }
     if (msg.type === 'fcd_deal' || msg.type === 'fcd_draw') {
