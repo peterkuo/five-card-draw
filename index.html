@@ -36,7 +36,7 @@
       <div class="brand-row">
         <h1 id="appTitle" class="app-title" data-text="appTitle">Five-Card Draw Poker</h1>
         <span id="modeBadge" class="mode-badge" data-text="modeSolo">Solo vs AI</span>
-        <span id="version" class="version-tag" dir="ltr">v001 by TaiOne</span>
+        <span id="version" class="version-tag" dir="ltr">v002 by TaiOne</span>
       </div>
       <div class="top-controls">
         <select id="levelSelect" class="ctrl-select level-select" aria-label="AI Difficulty"></select>
@@ -173,7 +173,7 @@
       </section>
 
       <!-- Right Column: Toolbar, Scoreboard, Side Tabs (Cards / Record / Eval) -->
-      <aside id="paneSide" class="pane-side" data-side-tab="record">
+      <aside id="paneSide" class="pane-side" data-side-tab="tracker">
         <div class="side-toolbar">
           <div class="undo-group">
             <button id="undoBtn" type="button" class="tool-btn" data-text="undo">↶ Undo</button>
@@ -197,8 +197,8 @@
 
         <!-- Desktop Side-Pane Tabs (3 tabs: Cards / Record / Eval) -->
         <div class="side-tabs" role="tablist" aria-label="Assistant panels">
-          <button id="sideTabTracker" type="button" class="side-tab-btn" role="tab" aria-selected="false" data-side-target="tracker" data-text="tabTracker">Cards</button>
-          <button id="sideTabRecord" type="button" class="side-tab-btn active" role="tab" aria-selected="true" data-side-target="record" data-text="tabRecord">Record</button>
+          <button id="sideTabTracker" type="button" class="side-tab-btn active" role="tab" aria-selected="true" data-side-target="tracker" data-text="tabTracker">Cards</button>
+          <button id="sideTabRecord" type="button" class="side-tab-btn" role="tab" aria-selected="false" data-side-target="record" data-text="tabRecord">Record</button>
           <button id="sideTabEval" type="button" class="side-tab-btn" role="tab" aria-selected="false" data-side-target="eval" data-text="tabEval">Eval</button>
         </div>
 
@@ -321,6 +321,7 @@
           </div>
           <div id="p2pRoomInfo" class="p2p-room-info" hidden></div>
           <div class="p2p-leave-row" id="p2pLeaveRow" hidden>
+            <button id="p2pStartDealBtn" type="button" class="act-btn primary" hidden data-text="p2pStartDeal">Start Deal</button>
             <button id="leaveToAiBtn" type="button" class="mini-btn" data-text="leaveToAi">Leave (Handover Keys to AI)</button>
             <button id="disconnectBtn" type="button" class="mini-btn" data-text="disconnect">Close Room</button>
           </div>
@@ -335,52 +336,40 @@
           <button type="button" class="seg-btn" data-preset="jacks_or_better" data-text="presetJoB">Jacks+</button>
           <button type="button" class="seg-btn" data-preset="deuce_to_seven" data-text="preset27">2-7 Lowball</button>
         </div>
-        <div class="rules-grid">
-          <label class="field-check"><span data-text="ruleGameMode">Variant</span>
-            <select id="rGameMode" class="ctrl-select">
-              <option value="classic" data-text="gmClassic">Classic High (Blinds)</option>
-              <option value="jacks_or_better" data-text="gmJoB">Jacks or Better (Ante)</option>
-              <option value="deuce_to_seven" data-text="gm27">2-7 Single Draw Lowball</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleLimitType">Betting Limit</span>
-            <select id="rLimitType" class="ctrl-select">
-              <option value="pot" data-text="limitPot">Pot-Limit</option>
-              <option value="no" data-text="limitNo">No-Limit</option>
-              <option value="fixed" data-text="limitFixed">Fixed-Limit</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleMaxDraw">Draw Limit</span>
-            <select id="rMaxDrawMode" class="ctrl-select">
-              <option value="5" data-text="drawMax5">Up to 5 cards</option>
-              <option value="3ace" data-text="drawMax3Ace">Up to 3 (4 keeping A)</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleBuyIn">Starting stack</span>
-            <select id="rBuyInBB" class="ctrl-select">
-              <option value="50">50 BB</option>
-              <option value="100" selected>100 BB</option>
-              <option value="200">200 BB</option>
-            </select>
-          </label>
-          <label class="switch-row"><input id="rAnteEnabled" type="checkbox"><span data-text="ruleAnte">Enable Ante</span></label>
-          <label class="switch-row"><input id="rJokerBug" type="checkbox"><span data-text="ruleJokerBug">Include Big Joker Bug (53 cards)</span></label>
-        </div>
-      </div>
-
-      <div class="form-section">
-        <h3 data-text="appearance">Appearance</h3>
-        <div class="rules-grid">
-          <label class="field-check"><span data-text="feltTheme">Table felt</span>
-            <select id="feltSelect" class="ctrl-select">
-              <option value="pine" data-text="feltPine">Pine Green</option>
-              <option value="linen" data-text="feltLinen">Warm Linen</option>
-              <option value="navy" data-text="feltNavy">Deep Navy</option>
-              <option value="dark" data-text="feltDark">Low-Glare Dark</option>
-            </select>
-          </label>
-          <label class="switch-row"><input id="fourColorToggle" type="checkbox"><span data-text="fourColor">4-Color suits (colorblind-friendly)</span></label>
-        </div>
+        <details class="advanced-rules">
+          <summary data-text="advancedRules">Advanced Rules</summary>
+          <div class="rules-grid">
+            <label class="field-check"><span data-text="ruleGameMode">Variant</span>
+              <select id="rGameMode" class="ctrl-select">
+                <option value="classic" data-text="gmClassic">Classic High (Blinds)</option>
+                <option value="jacks_or_better" data-text="gmJoB">Jacks or Better (Ante)</option>
+                <option value="deuce_to_seven" data-text="gm27">2-7 Single Draw Lowball</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleLimitType">Betting Limit</span>
+              <select id="rLimitType" class="ctrl-select">
+                <option value="pot" data-text="limitPot">Pot-Limit</option>
+                <option value="no" data-text="limitNo">No-Limit</option>
+                <option value="fixed" data-text="limitFixed">Fixed-Limit</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleMaxDraw">Draw Limit</span>
+              <select id="rMaxDrawMode" class="ctrl-select">
+                <option value="5" data-text="drawMax5">Up to 5 cards</option>
+                <option value="3ace" data-text="drawMax3Ace">Up to 3 (4 keeping A)</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleBuyIn">Starting stack</span>
+              <select id="rBuyInBB" class="ctrl-select">
+                <option value="50">50 BB</option>
+                <option value="100" selected>100 BB</option>
+                <option value="200">200 BB</option>
+              </select>
+            </label>
+            <label class="switch-row"><input id="rAnteEnabled" type="checkbox"><span data-text="ruleAnte">Enable Ante</span></label>
+            <label class="switch-row"><input id="rJokerBug" type="checkbox"><span data-text="ruleJokerBug">Include Big Joker Bug (53 cards)</span></label>
+          </div>
+        </details>
       </div>
     </div>
     <div class="modal-actions">
@@ -494,7 +483,7 @@
       <footer class="help-footer">
         <p data-text="author"></p>
         <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
-        <a id="feedbackLink" class="feedback-link" href="https://peterkuo.github.io/webApps/feedback/?app=five-card-draw&amp;v=v001&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedbackLink">Report an issue / suggestion / idea</a>
+        <a id="feedbackLink" class="feedback-link" href="https://peterkuo.github.io/webApps/feedback/?app=five-card-draw&amp;v=v002&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedbackLink">Report an issue / suggestion / idea</a>
         <a id="moreAppsLink" class="more-apps-link" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">Explore other apps by TaiOne ↗</a>
       </footer>
     </div>

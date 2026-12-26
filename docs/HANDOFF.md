@@ -69,3 +69,16 @@ node tools/catalog.mjs --refresh
 - **正式網址 / Pages**：[https://peterkuo.github.io/five-card-draw/](https://peterkuo.github.io/five-card-draw/)（`main` / `/` 已啟用）
 - **交付版本**：`v001`（程式提交 `f866ec879da484c2b5b7fe4185b60550463b7f41`，純交接紀錄不升版）
 - **公開目錄佇列**：已投遞進 `webapp-kit` `directory-queue`，待全批補推完成後合批同步至 `webApps`。
+
+## v002 評審團 Top 3 與關鍵 Bug 修繕紀錄（2026-12-26）
+- **交付版本**：`v002`（已重建獨立離線單檔 `offline.html`）
+- **核心修繕內容（對照 `docs/REVIEW.md`）**：
+  1. **誠實下注快選與手機 ≥44px 熱區**：Pot-Limit 下當 `maxTo < allInTo` 時將 `#betAllInBtn` 誠實標為 `Pot Cap / 滿池上限` 並禁用（不再偽裝 All-In）；Fixed-Limit 下隱藏比例快選列與拉桿；手機版（`≤959px`）`.act-btn`、`.draw-submit-btn`、`.tab-btn` 調升至 `min-height: 44px`，`.q-btn`/`.mq-btn` 調至 `≥36px`；`#resetScoreBtn` 加入 3 秒雙擊防誤觸確認；修正 `rebuyBtn` 在同機模式為當前座位補碼。
+  2. **P2P 大廳手動開局、雙向悔棋同步與深層連結修正**：房主連線 `ready` 後停在等待大廳並提供「開始發牌（`#p2pStartDealBtn`）」按鈕，不再於無人進房時搶先開局跑 AI；補齊房主接收 `fcd_action` 時記錄快照、廣播 `canUndo`/`waitingLobby` 與雙向 `fcd_undo_req`/`fcd_undo_res` 同意後由房主執行並 `broadcastP2PState()` 同步；修正 `?room=` 深層連結同步高亮 `#modeSegRow` 之 P2P 頁籤及 `#applyModeBtn` 切換模式時妥善處理連線；文案誠實對齊房主託管 SRA 52/53＋局後驗牌。
+  3. **五張換牌靈魂首屏化與設定減法**：桌機右側邊欄預設改停於 `Cards`（換牌張數範圍＋4×13 矩陣）；換牌後於 `#heroCards` 標記剛抽入的新牌（`NEW` / `新`）；新增鍵盤快捷鍵（換牌 `1–5`、`Space/Enter`；下注 `F/C/R/B`）；移除 `#modeDialog` 重複外觀區塊（統一保留於 `#helpDialog`）、進階規則收合至 `<details>`、連線選項改白話文案；`#evalBody` 換牌改以直覺成牌機率（`2P+` / `≤9-Low`）呈現，並將所有剩餘寫死英文接入 18 語系 `locales.js`。
+- **自動化驗證結果**：
+  - `node --test tools/verify.mjs`：16/16 PASS
+  - `node tools/test-crypto-p2p.mjs`：PASS
+  - `node tools/test-e2e-edge.mjs`：PASS（桌機 `1280×800` / 手機 `390×844` / `de` / `ar` 全 0px 溢位、雙分頁 P2P、離線單檔皆通過，0 errors）
+  - `stability-lint five-card-draw`：0 error / 0 warn
+  - `stability-smoke five-card-draw`：5/5 gates PASS

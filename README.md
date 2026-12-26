@@ -1,6 +1,6 @@
 # Five-Card Draw Poker
 
-Play free, casual virtual-chip Five-Card Draw Poker directly in your browser (2–6 seats, default 5, including 2-player Heads-Up): **Classic Five-Card Draw (default)**, **Jacks or Better Open**, and **2-7 Single Draw Lowball** with zero external dependencies, instant offline HTML, draw-count range AI (Lv.1–6), exact draw EV evaluation, card & draw-count tracker, 10 classic puzzles, and zero-trust Mental Poker P2P.
+Play free, casual virtual-chip Five-Card Draw Poker directly in your browser (2–6 seats, default 5, including 2-player Heads-Up): **Classic Five-Card Draw (default)**, **Jacks or Better Open**, and **2-7 Single Draw Lowball** with zero external dependencies, instant offline HTML, draw-count range AI (Lv.1–6), exact draw EV evaluation, card & draw-count tracker, 10 classic puzzles, and Mental Poker SRA P2P rooms.
 
 - Live site (after publish): https://peterkuo.github.io/five-card-draw/
 - Public app directory: https://peterkuo.github.io/webApps/
@@ -18,7 +18,7 @@ Play free, casual virtual-chip Five-Card Draw Poker directly in your browser (2�
 - **Configurable Variants:** Pot-Limit (exact WSOP `currentBet + pot + callAmt`), No-Limit, and Fixed-Limit; Draw limit (`0–5` or `0–3 / 4 keeping an Ace`); optional **53-card Big Joker Bug (`★JR`)** (plays as Ace or completes Straight/Flush/Five-of-a-Kind in High games, best low card in 2-7).
 - **Exact Draw EV & Draw-Count Range AI (Lv.1–Lv.6):** Strictly zero-peek (`visibleState` only). Exact 1-card and 2-card draw enumeration (plus CRN sampling for 3–5 card draws), Bayesian opponent range weighting driven by public `drawCount` (Pat / 1 / 2 / 3 / 4–5) × betting aggression from Lv.4+, and calibrated skill ladder.
 - **Cards & Draw Counts Tab:** 4×13 (+`★JR`) personal matrix showing cards in hand, newly drawn cards, your discarded dead cards, and showdown reveals, paired with a live public Draw-Count Range table.
-- **Zero-Trust Online P2P (Mental Poker SRA):** 257-bit commutative encryption (`deckSize` 52 or 53), Mode A 5-card private deal + `drawNextPrivateCard(ownerId)` private replacement draws, showdown proof verification, 4-char room codes + QR `<svg>`, up to 8 spectators with strict private-hand redaction, 90s reconnect window, and host-delegated AI transparency badge.
+- **Online P2P Rooms (Mental Poker SRA):** Host-coordinated 257-bit commutative SRA encryption (`deckSize` 52 or 53) with manual host lobby start, post-hand showdown proof verification, 4-char room codes + QR `<svg>`, up to 8 spectators with strict private-hand redaction, 90s reconnect window, bidirectional undo consent, and host-delegated AI transparency badge.
 - **Undo / Forward Rule:** Against AI, `↶ Undo` is always accepted immediately. Between humans (Pass & Play or P2P), undo sends a consent request.
 - **Records & 10 Classic Puzzles:** Save/download/paste-restore `DRAW5-RECORD v1` hands and practice 10 curated scenarios covering keeping pairs, breaking a pair for a 4-card straight flush/royal draw, Trips draw-2 disguise, Stand Pat threats, Snow bluffs, Jacks+ opener, 2-7 Lowball, and Five Aces with the Bug Joker.
 - **18 Languages & Responsive Layout:** Desktop dual-pane (`1280×800`) and mobile full-viewport with 4 lightweight bottom tabs (`Table / Cards / Record / Eval`) and `0px` horizontal overflow (`390×844`). Four felt themes and 4-color suits.

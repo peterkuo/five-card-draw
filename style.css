@@ -265,6 +265,13 @@ html[data-felt="linen"] .self-info strong { color: #7a4b00; }
 .hero-card-btn.discard-selected .pcard-svg { filter: drop-shadow(0 6px 10px rgba(184,50,39,0.45)); }
 .hero-card-btn.eval-drop .pcard-svg { outline: 2px dashed #e89b6e; outline-offset: 2px; border-radius: 7px; }
 .hero-card-btn.eval-keep .pcard-svg { outline: 2px solid #63d488; outline-offset: 2px; border-radius: 7px; }
+.hero-card-btn.card-new .pcard-svg { outline: 2px solid var(--gold); outline-offset: 1px; border-radius: 7px; }
+.new-card-badge {
+  position: absolute; top: -8px; right: -4px;
+  font-size: 0.56rem; font-weight: 900; padding: 1px 5px; border-radius: 999px;
+  background: var(--gold); color: #1f1b15; border: 1.5px solid #fff;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.28); pointer-events: none;
+}
 
 .discard-badge {
   position: absolute; top: -8px; right: -4px;
@@ -330,6 +337,10 @@ html[data-felt="linen"] .q-btn.allin-btn { color: #9c2218; }
   background: var(--surface); color: var(--ink); font-size: 0.74rem; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .mini-btn:hover { background: var(--surface-2); }
+.mini-btn.confirming { background: #b83227; color: #fff; border-color: #93251c; }
+.advanced-rules { border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; background: var(--bg); }
+.advanced-rules summary { cursor: pointer; font-size: 0.80rem; font-weight: 700; color: var(--accent); padding: 2px 0; }
+.advanced-rules[open] .rules-grid { margin-top: 8px; }
 
 /* Right Column */
 .pane-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
@@ -609,17 +620,17 @@ html[data-felt="linen"] .q-btn.allin-btn { color: #9c2218; }
   .hero-cards { min-height: 82px; gap: 4px; padding-top: 10px; }
   .hero-card-btn .pcard-svg { width: 54px; height: 76px; }
   .combo-legend { font-size: 0.62rem; }
-  .quick-bet-row { gap: 3px; }
-  .q-btn { height: 29px; font-size: 0.70rem; }
-  .bet-num-input { width: 64px; height: 28px; font-size: 0.74rem; }
+  .quick-bet-row { gap: 4px; }
+  .q-btn { min-height: 36px; height: auto; font-size: 0.72rem; }
+  .bet-num-input { width: 64px; height: 34px; font-size: 0.76rem; }
   .primary-action-row { gap: 4px; }
-  .act-btn { min-height: 38px; font-size: 0.78rem; padding: 0 5px; }
-  .draw-submit-btn { min-height: 40px; }
+  .act-btn { min-height: 44px; font-size: 0.80rem; padding: 0 6px; }
+  .draw-submit-btn { min-height: 44px; }
 
   .mobile-quick-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding-top: 2px; }
   .mq-btn {
-    min-height: 30px; min-width: 0; border-radius: 7px; border: 1px solid var(--felt-border);
-    background: var(--felt-chip); color: var(--felt-ink); font-size: 0.70rem; font-weight: 700;
+    min-height: 36px; min-width: 0; border-radius: 7px; border: 1px solid var(--felt-border);
+    background: var(--felt-chip); color: var(--felt-ink); font-size: 0.72rem; font-weight: 700;
     cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px;
   }
 
@@ -628,7 +639,7 @@ html[data-felt="linen"] .q-btn.allin-btn { color: #9c2218; }
     padding: 4px 6px 6px; border-top: 1px solid var(--line); background: var(--bg); flex-shrink: 0;
   }
   .tab-btn {
-    min-height: 40px; min-width: 0; border: 1px solid var(--line); border-radius: 9px;
+    min-height: 44px; min-width: 0; border: 1px solid var(--line); border-radius: 9px;
     background: var(--surface); color: var(--muted); font-size: 0.80rem; font-weight: 700;
     cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
