@@ -101,3 +101,18 @@ node tools/catalog.mjs --refresh
   - `stability-lint C:\projects\webApp\five-card-draw`：0 error(s), 0 warn(s)
   - 回歸與 E2E：`test-differential` PASS、`test-properties` PASS、`test-crypto-p2p` PASS、`test-mutation` 12/12 KILLED、`test-e2e-edge` PASS（0 errors）
 - **新增 KNOWN_BUGS 候選**：無（本次修復皆對應既有條目 #1–#31）。
+
+## UI／版面共通規範對齊紀錄（2026-12-27）
+- **對齊依據**：最新修訂 `POKER-GAME-SPEC.md`（參考 `tripeaks-solitaire/style.css` 桌機左側滿屏黃金範本）。
+- **修正項目**：
+  1. **桌機 `>= 960px` 左側 100% 全滿屏大牌桌**（`style.css`）：以 CSS Grid ＋ `.workspace { display: contents }` 將 `.topbar` 收進右側欄（`308px–344px`）最上方（零重複 DOM id、不影響手機 `<= 959px` 頂列）；依左側可用寬高自適應放大牌面（`1280×800` 下左側牌桌 `912×782px`、主手牌寬由 `58px` 升至 `86px`、右側工具列單行 `38px`）。
+  2. **家別／方位核對**：本作屬 2–6 人動態按鈕撲克（`BTN`/`SB`/`BB`），對手與玩家採對稱標示（無東南西北／莊閒方位不對稱問題），維持既有設計。
+  3. **疊牌零遮擋核對**：非疊牌類佈局；`.seats-layer` 與牌面徽章已設 `pointer-events: none`，並於 E2E 補充 `document.elementFromPoint` 命中驗證。
+  4. **消除偽按鈕與結算彈窗 `×` 關閉鍵**（`index.html`、`style.css`、`app.js`）：將評估面板右上角 `#evalStatusTag` 由 `<span>` 改為可點擊切換的 `<button type="button" aria-pressed>`（同步切換開／關與 `#evalToggleBtn` 狀態）；於 `#handResult .result-card` 新增低調 `#resultCloseBtn`（`×`）供關閉彈窗檢視桌面牌面，可由 `#showResultBtn` 重開。
+  5. **E2E 斷言與離線檔**：重建 `offline.html`；擴充 `tools/test-e2e-edge.mjs` 驗證桌機左側滿屏頂部對齊、牌面放大、手牌下半部 hit-test、`#evalStatusTag` 實點切換與 `#resultCloseBtn` 可點擊關閉。
+- **驗證結果**：
+  - `node tools/offline.mjs`：已重建 `offline.html`
+  - `node --test tools/verify.mjs`：16/16 PASS
+  - `node ..\webapp-kit\tools\stability-lint.mjs C:\projects\webApp\five-card-draw`：0 error(s), 0 warn(s)
+  - `node tools/test-e2e-edge.mjs`：PASS（`1280×800` 桌機 `table=912x782 side=344 cardW=86 0px`、`390×844` 手機 `0px`、`de`/`ar` `0px`、`eval-btn-toggle=OK`、`result-x-close=OK`、`errors=0`）
+  - 跨斷點補充實測：`zh-TW`/`en`/`de`/`ar` @ `1280×800` 與 `zh-TW` @ `960×720` 全 `ov=0`、`sideClip=false`、`barClip=false`、`tmOv=false`。

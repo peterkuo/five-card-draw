@@ -120,24 +120,49 @@ try {
   await desk.client.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await wait(700);
 
-  const dInfo = await desk.client.eval(`({
-    lang: document.documentElement.lang,
-    version: document.getElementById('version')?.textContent,
-    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
-    hasSide: getComputedStyle(document.querySelector('.pane-side')).display !== 'none',
-    mobileTabsHidden: getComputedStyle(document.querySelector('.mobile-tabs')).display === 'none',
-    opponents: document.querySelectorAll('#seatsLayer .seat-node').length,
-    heroCards: document.querySelectorAll('#heroCards svg.pcard-svg').length,
-    undoText: document.getElementById('undoBtn')?.textContent,
-    fwdText: document.getElementById('redoBtn')?.textContent,
-    moreAppsHref: document.getElementById('moreAppsLink')?.getAttribute('href'),
-    fbHref: document.getElementById('feedbackLink')?.getAttribute('href')
-  })`);
+  const dInfo = await desk.client.eval(`(() => {
+    const tbl = document.querySelector('.pane-table').getBoundingClientRect();
+    const bar = document.querySelector('.topbar').getBoundingClientRect();
+    const side = document.querySelector('.pane-side').getBoundingClientRect();
+    const cardSvg = document.querySelector('#heroCards svg.pcard-svg')?.getBoundingClientRect();
+    const cardBtn = document.querySelector('#heroCards .hero-card-btn')?.getBoundingClientRect();
+    const hitEl = cardBtn ? document.elementFromPoint(cardBtn.left + cardBtn.width / 2, cardBtn.top + cardBtn.height * 0.75) : null;
+    const evalTag = document.getElementById('evalStatusTag');
+    return {
+      lang: document.documentElement.lang,
+      version: document.getElementById('version')?.textContent,
+      overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      hasSide: getComputedStyle(document.querySelector('.pane-side')).display !== 'none',
+      mobileTabsHidden: getComputedStyle(document.querySelector('.mobile-tabs')).display === 'none',
+      tableTop: Math.round(tbl.top),
+      topbarTop: Math.round(bar.top),
+      tableHeight: Math.round(tbl.height),
+      tableWidth: Math.round(tbl.width),
+      sideWidth: Math.round(side.width),
+      topbarInRightCol: bar.left >= tbl.right - 2,
+      heroCardW: cardSvg ? Math.round(cardSvg.width) : 0,
+      heroCardHit: !!(hitEl && hitEl.closest('#heroCards .hero-card-btn')),
+      evalTagIsButton: evalTag?.tagName === 'BUTTON',
+      opponents: document.querySelectorAll('#seatsLayer .seat-node').length,
+      heroCards: document.querySelectorAll('#heroCards svg.pcard-svg').length,
+      undoText: document.getElementById('undoBtn')?.textContent,
+      fwdText: document.getElementById('redoBtn')?.textContent,
+      moreAppsHref: document.getElementById('moreAppsLink')?.getAttribute('href'),
+      fbHref: document.getElementById('feedbackLink')?.getAttribute('href')
+    };
+  })()`);
   assert.equal(dInfo.lang, 'zh-TW');
   assert.match(dInfo.version, /^v\d{3,} by TaiOne$/);
   assert.equal(dInfo.overflow, false, 'Desktop overflow!');
   assert.equal(dInfo.hasSide, true);
   assert.equal(dInfo.mobileTabsHidden, true);
+  assert.ok(Math.abs(dInfo.tableTop - dInfo.topbarTop) <= 2, `Table top (${dInfo.tableTop}) must align with topbar top (${dInfo.topbarTop})`);
+  assert.equal(dInfo.topbarInRightCol, true, 'Topbar must be tucked inside right sidebar on desktop >= 960px');
+  assert.ok(dInfo.tableHeight >= 760, `Desktop table must be full-height (got ${dInfo.tableHeight}px)`);
+  assert.ok(dInfo.sideWidth >= 306 && dInfo.sideWidth <= 346, `Sidebar width out of 308-344px range: ${dInfo.sideWidth}px`);
+  assert.ok(dInfo.heroCardW >= 72, `Desktop hero cards should scale up (got ${dInfo.heroCardW}px)`);
+  assert.equal(dInfo.heroCardHit, true, 'Hero card lower area must pass elementFromPoint hit-test');
+  assert.equal(dInfo.evalTagIsButton, true, '#evalStatusTag must be a real <button>');
   assert.equal(dInfo.opponents, 4, 'Default 5-player table shows 4 opponents');
   assert.equal(dInfo.heroCards, 5, 'Deals 5 hole cards');
   assert.match(dInfo.undoText, /悔棋/);
@@ -170,11 +195,28 @@ try {
   const evalCheck = await desk.client.eval(`({
     sideTab: document.getElementById('paneSide').dataset.sideTab,
     optCards: document.querySelectorAll('#evalBody .eval-opt-card').length,
-    text: document.getElementById('evalBody').textContent
+    text: document.getElementById('evalBody').textContent,
+    pillPressedOn: document.getElementById('evalStatusTag').getAttribute('aria-pressed'),
+    pillTextOn: document.getElementById('evalStatusTag').textContent
   })`);
   assert.equal(evalCheck.sideTab, 'eval', '◎ Eval must auto-switch to Eval tab');
   assert.ok(evalCheck.optCards >= 2, 'Draw EV panel must show top candidate draws');
   assert.match(evalCheck.text, /%/);
+  assert.equal(evalCheck.pillPressedOn, 'true');
+  // Click #evalStatusTag directly to toggle OFF and back ON!
+  await desk.client.eval(`document.getElementById('evalStatusTag').click()`);
+  await wait(120);
+  const evalOffCheck = await desk.client.eval(`({
+    pillPressed: document.getElementById('evalStatusTag').getAttribute('aria-pressed'),
+    togglePressed: document.getElementById('evalToggleBtn').getAttribute('aria-pressed'),
+    pillText: document.getElementById('evalStatusTag').textContent
+  })`);
+  assert.equal(evalOffCheck.pillPressed, 'false', '#evalStatusTag click must toggle eval OFF');
+  assert.equal(evalOffCheck.togglePressed, 'false', '#evalToggleBtn must stay synced');
+  assert.notEqual(evalOffCheck.pillText, evalCheck.pillTextOn, '#evalStatusTag label must change on toggle');
+  await desk.client.eval(`document.getElementById('evalStatusTag').click()`);
+  await wait(200);
+  assert.equal(await desk.client.eval(`document.getElementById('evalStatusTag').getAttribute('aria-pressed')`), 'true', '#evalStatusTag click must toggle eval back ON');
 
   // Switch to Cards tracker tab -> verify 4x13 = 52 cells + draw-count board!
   await desk.client.eval(`document.getElementById('sideTabTracker').click()`);
@@ -211,11 +253,25 @@ try {
   assert.equal(qrCheck.ok, true, 'QR <svg> must render visibly');
   await desk.client.eval(`document.getElementById('shareDialog').close()`);
 
-  // Postdraw Fold -> Summary button after Review -> Reopen -> Undo -> Forward
+  // Postdraw Fold -> Result × close button -> Summary reopen -> Review -> Reopen -> Undo -> Forward
   await desk.client.eval(`window.DrawApp.loadPuzzle('p5-stand-pat-threat')`);
   await wait(150);
   await desk.client.eval(`document.getElementById('foldBtn').click()`);
   await wait(250);
+  assert.equal(await desk.client.eval(`!document.getElementById('handResult').hidden`), true);
+  assert.equal(await desk.client.eval(`(() => {
+    const b = document.getElementById('resultCloseBtn');
+    if (!b) return false;
+    const r = b.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hit === b || b.contains(hit);
+  })()`), true, '#resultCloseBtn must be visible and hit-testable');
+  await desk.client.eval(`document.getElementById('resultCloseBtn').click()`);
+  await wait(120);
+  assert.equal(await desk.client.eval(`document.getElementById('handResult').hidden`), true, '#resultCloseBtn must close result overlay');
+  assert.equal(await desk.client.eval(`!document.getElementById('showResultBtn').hidden`), true);
+  await desk.client.eval(`document.getElementById('showResultBtn').click()`);
+  await wait(120);
   assert.equal(await desk.client.eval(`!document.getElementById('handResult').hidden`), true);
   await desk.client.eval(`document.getElementById('resultReplayBtn').click()`);
   await wait(120);
@@ -311,7 +367,7 @@ try {
   assert.equal(await off.client.eval(`document.querySelectorAll('#heroCards svg.pcard-svg').length`), 5);
 
   assert.equal(errors.length, 0, 'Browser errors:\n' + errors.join('\n'));
-  console.log(`PASS e2e-edge: desktop(1280x800)=0px, mobile(390x844)=${mOv0}px, de/ar=0px, draw-lift+dead-matrix+53Bug=OK, curtain-hides-tracker=OK, qr-svg=${qrCheck.w}x${qrCheck.h}, undo/fwd/io/summary=OK, p2p-dual-tab=OK, offline-file=OK, errors=0`);
+  console.log(`PASS e2e-edge: desktop(1280x800)=0px table=${dInfo.tableWidth}x${dInfo.tableHeight} side=${dInfo.sideWidth} cardW=${dInfo.heroCardW}, mobile(390x844)=${mOv0}px, de/ar=0px, eval-btn-toggle=OK, result-x-close=OK, draw-lift+dead-matrix+53Bug=OK, curtain-hides-tracker=OK, qr-svg=${qrCheck.w}x${qrCheck.h}, undo/fwd/io/summary=OK, p2p-dual-tab=OK, offline-file=OK, errors=0`);
 } catch (err) {
   console.error('FAIL e2e-edge:', err);
   process.exitCode = 1;

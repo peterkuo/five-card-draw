@@ -853,9 +853,11 @@
     if (!body || !pill) return;
 
     const allowed = canUseEval(viewerSeat);
+    pill.textContent = ui.evalOn ? t('evalOn') : t('evalOff');
+    pill.setAttribute('aria-pressed', String(ui.evalOn));
+    pill.classList.toggle('on', ui.evalOn);
+    pill.disabled = !allowed && !ui.evalOn;
     if (!ui.evalOn || !allowed || ui.curtainSeat >= 0 || ui.p2pWaitingLobby || state.ended || viewerSeat < 0) {
-      pill.textContent = t('evalOff');
-      pill.classList.remove('on');
       if (mobBar) mobBar.hidden = true;
       if (!ui.evalOn) {
         body.replaceChildren();
@@ -866,9 +868,6 @@
       }
       return;
     }
-
-    pill.textContent = t('evalOn');
-    pill.classList.add('on');
     const ev = AI.evaluateVisible(vs, viewerSeat, ui.aiLevel);
     if (!ev) return;
 
@@ -1728,6 +1727,7 @@
       renderAll();
     };
     $('evalToggleBtn').onclick = toggleEval;
+    $('evalStatusTag').onclick = toggleEval;
     $('mEvalBtn').onclick = toggleEval;
     $('undoBtn').onclick = requestUndo;
     $('mUndoBtn').onclick = requestUndo;
@@ -1736,6 +1736,7 @@
     $('mNewBtn').onclick = () => (ui.mode === 'p2p' && ui.isHost ? startP2PRound() : startNewHand());
     $('resultNextBtn').onclick = () => (ui.mode === 'p2p' && ui.isHost ? startP2PRound() : startNewHand());
     $('resultReplayBtn').onclick = () => { ui.resultDismissed = true; renderAll(); };
+    $('resultCloseBtn').onclick = () => { ui.resultDismissed = true; renderAll(); };
     $('showResultBtn').onclick = () => { ui.resultDismissed = false; renderAll(); };
     $('rebuyBtn').onclick = () => {
       if (!state) return;
