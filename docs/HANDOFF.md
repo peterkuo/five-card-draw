@@ -116,3 +116,9 @@ node tools/catalog.mjs --refresh
   - `node ..\webapp-kit\tools\stability-lint.mjs C:\projects\webApp\five-card-draw`：0 error(s), 0 warn(s)
   - `node tools/test-e2e-edge.mjs`：PASS（`1280×800` 桌機 `table=912x782 side=344 cardW=86 0px`、`390×844` 手機 `0px`、`de`/`ar` `0px`、`eval-btn-toggle=OK`、`result-x-close=OK`、`errors=0`）
   - 跨斷點補充實測：`zh-TW`/`en`/`de`/`ar` @ `1280×800` 與 `zh-TW` @ `960×720` 全 `ov=0`、`sideClip=false`、`barClip=false`、`tmOv=false`。
+
+## Wave 2 撲克家族對齊紀錄（`v004`，2026-12-27）
+- **P2P 連線大廳標題**：`#p2pLobbyBox` 補上「連線大廳」標題（18 語系），單機首屏維持純淨，保留既有 Mental Poker SRA 加密洗牌與局後驗牌流程。
+- **`R163` 綠絨桌校準護眼主題**：於「？」外觀偏好新增 6 組校準色票＋自訂調色盤（對比度 ≥ 7:1），深色模式下右側 4×13(+JR) 記牌矩陣／計分板／評估／彈窗全面 token 化，偏好持久化至 `five-card-draw:v1`。
+- **桌機側欄調寬＋容器響應縮放**：新增 `#paneResizer`（`300px`～`min(640px, 50vw)`、雙擊還原 `344px`、鍵盤微調、記憶寬度）；`.pane-side` 啟用 `container-type: inline-size`＋`@container side` 縮放。
+- **R100 / R168 / R105 / R154 / R115**：`#language` 移入「？」頂端；`#helpDialog` 調整為第一個 `<dialog>`（消除 R168 警告、`stability-lint` 0/0）；`[hidden] !important` 限縮 `@media screen`；`#appToast` 預設隱藏並錨定頂部安全區；`.room-input` 補 `flex-shrink: 0`；`test-e2e-edge.mjs` 補 `--disable-extensions`、CDP `setDownloadBehavior: deny` 與 R100/R163/R168/側欄/連線大廳斷言。

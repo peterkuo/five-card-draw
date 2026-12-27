@@ -78,7 +78,7 @@ const { server, url } = await startStaticServer(rootDir);
 const userData = mkdtempSync(join(tmpdir(), 'fcd-edge-'));
 const debugPort = 9550 + Math.floor(Math.random() * 400);
 const proc = spawn(BROWSER, [
-  '--headless=new', '--disable-gpu', '--no-sandbox',
+  '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-extensions',
   `--remote-debugging-port=${debugPort}`,
   `--user-data-dir=${userData}`,
   'about:blank'
@@ -97,6 +97,7 @@ async function openTab(targetUrl) {
   const info = await res.json();
   const c = new CDPClient(info.webSocketDebuggerUrl);
   await c.ready;
+  await c.send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
   await c.send('Runtime.enable');
   await c.send('Page.enable');
   openClients.push(c);
@@ -162,6 +163,30 @@ try {
   assert.ok(dInfo.sideWidth >= 306 && dInfo.sideWidth <= 346, `Sidebar width out of 308-344px range: ${dInfo.sideWidth}px`);
   assert.ok(dInfo.heroCardW >= 72, `Desktop hero cards should scale up (got ${dInfo.heroCardW}px)`);
   assert.equal(dInfo.heroCardHit, true, 'Hero card lower area must pass elementFromPoint hit-test');
+  const r163AndResizer = await desk.client.eval(`(() => {
+    const langInHeader = !!document.querySelector('header #language');
+    const langInHelp = !!document.querySelector('#helpDialog #language');
+    const firstDlgId = document.querySelector('dialog')?.id;
+    const resizer = document.getElementById('paneResizer');
+    document.querySelector('#helpShellSwatches .shell-swatch[data-swatch="pineDark"]').click();
+    const darkTone = document.documentElement.dataset.themeTone;
+    const darkCellBg = getComputedStyle(document.querySelector('#trackerMatrix .tm-cell')).backgroundColor;
+    document.querySelector('#helpShellSwatches .shell-swatch[data-swatch="warm"]').click();
+    resizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }));
+    resizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }));
+    const widenedVal = Number(resizer.getAttribute('aria-valuenow'));
+    resizer.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const resetVal = Number(resizer.getAttribute('aria-valuenow'));
+    return { langInHeader, langInHelp, firstDlgId, darkTone, darkCellBg, widenedVal, resetVal, containerType: getComputedStyle(document.getElementById('paneSide')).containerType };
+  })()`);
+  assert.equal(r163AndResizer.langInHeader, false, 'R100: #language must not stay in header');
+  assert.equal(r163AndResizer.langInHelp, true, 'R100: #language must reside inside #helpDialog');
+  assert.equal(r163AndResizer.firstDlgId, 'helpDialog', 'R168: #helpDialog must be first <dialog>');
+  assert.equal(r163AndResizer.darkTone, 'dark');
+  assert.notEqual(r163AndResizer.darkCellBg, 'rgb(244, 241, 232)');
+  assert.ok(r163AndResizer.widenedVal >= 400);
+  assert.equal(r163AndResizer.resetVal, 344);
+  assert.equal(r163AndResizer.containerType, 'inline-size');
   assert.equal(dInfo.evalTagIsButton, true, '#evalStatusTag must be a real <button>');
   assert.equal(dInfo.opponents, 4, 'Default 5-player table shows 4 opponents');
   assert.equal(dInfo.heroCards, 5, 'Deals 5 hole cards');
@@ -300,7 +325,10 @@ try {
   await wait(100);
   const humans = await desk.client.eval(`[...document.querySelectorAll('#seatConfigBox select')].filter(s => s.value === 'human').length`);
   assert.ok(humans >= 2, 'Solo -> Pass & Play must auto-fill human seats');
-  await desk.client.eval(`document.querySelector('#modeSegRow .seg-btn[data-mode="p2p"]').click(); document.getElementById('joinRoomInput').value = ''; document.getElementById('joinRoomBtn').click()`);
+  await desk.client.eval(`document.querySelector('#modeSegRow .seg-btn[data-mode="p2p"]').click();`);
+  await wait(80);
+  assert.match(await desk.client.eval(`document.querySelector('#p2pLobbyBox .p2p-lobby-title')?.textContent || ''`), /連線大廳/);
+  await desk.client.eval(`document.getElementById('joinRoomInput').value = ''; document.getElementById('joinRoomBtn').click()`);
   await wait(150);
   assert.ok((await desk.client.eval(`document.getElementById('appToast').textContent`)).length > 0);
   await desk.client.eval(`document.getElementById('modeDialog').close()`);
